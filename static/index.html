@@ -1,0 +1,1269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AeroVolt</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config = { darkMode: "class" };</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    :root {
+      color-scheme: light;
+      --bg-page: #f5f5f7;
+      --bg-nav: rgba(245, 245, 247, 0.82);
+      --bg-surface: #ffffff;
+      --bg-surface-hover: #f9f9fb;
+      --bg-inset: #f2f2f7;
+      --bg-seg: #e5e5ea;
+      --bg-seg-active: #ffffff;
+      --border-hairline: rgba(0, 0, 0, 0.08);
+      --text-primary: #1d1d1f;
+      --text-secondary: #6e6e73;
+      --text-muted: #86868b;
+      --shadow-card: 0 2px 14px rgba(0, 0, 0, 0.04);
+      --shadow-seg: 0 1px 4px rgba(0, 0, 0, 0.12);
+      --map-bg: #e5e5ea;
+    }
+
+    html.dark {
+      color-scheme: dark;
+      --bg-page: #000000;
+      --bg-nav: rgba(0, 0, 0, 0.80);
+      --bg-surface: #161618;
+      --bg-surface-hover: #1f1f22;
+      --bg-inset: #1f1f22;
+      --bg-seg: #1c1c1e;
+      --bg-seg-active: #3a3a3c;
+      --border-hairline: rgba(255, 255, 255, 0.08);
+      --text-primary: #f5f5f7;
+      --text-secondary: #8e8e93;
+      --text-muted: #636366;
+      --shadow-card: none;
+      --shadow-seg: none;
+      --map-bg: #111113;
+    }
+
+    html, body {
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overflow-x: hidden;
+      transition: background-color 0.22s ease, color 0.22s ease;
+    }
+
+    .font-display {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.025em;
+    }
+
+    .tnum {
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+    }
+
+    .nav-bar {
+      background-color: var(--bg-nav);
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .surface {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      box-shadow: var(--shadow-card);
+    }
+
+    .surface-inset {
+      background-color: var(--bg-inset);
+    }
+
+    .surface-interactive {
+      transition: background-color 0.18s ease, transform 0.18s ease;
+    }
+
+    .surface-interactive:hover {
+      background-color: var(--bg-surface-hover);
+    }
+
+    .surface-interactive:active {
+      transform: scale(0.992);
+    }
+
+    .seg-group {
+      background-color: var(--bg-seg);
+    }
+
+    .seg-active {
+      background-color: var(--bg-seg-active);
+      color: var(--text-primary);
+      box-shadow: var(--shadow-seg);
+    }
+
+    .seg-idle {
+      color: var(--text-secondary);
+    }
+
+    .seg-idle:hover {
+      color: var(--text-primary);
+    }
+
+    .text-sec { color: var(--text-secondary); }
+    .text-mut { color: var(--text-muted); }
+    .border-hair { border-color: var(--border-hairline); }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(128, 128, 128, 0.28); border-radius: 999px; }
+
+    #areaPickerMap {
+      height: 230px;
+      width: 100%;
+      background: var(--map-bg);
+      z-index: 1;
+    }
+
+    #areaPickerMap.dark-tiles .leaflet-tile-pane {
+      filter: invert(100%) hue-rotate(180deg) brightness(72%) contrast(112%) saturate(25%);
+    }
+
+    .leaflet-container {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+      background: var(--map-bg) !important;
+    }
+  </style>
+</head>
+<body class="selection:bg-[#0071e3]/20">
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 1: SUBSTATION SELECTOR                                           -->
+  <!-- ===================================================================== -->
+  <main id="selectorView" class="min-h-screen flex flex-col justify-between px-6 py-12 sm:py-16">
+    <div class="w-full max-w-2xl mx-auto flex-1 flex flex-col justify-center">
+
+      <!-- Minimal Header -->
+      <header class="flex items-center justify-between mb-12">
+        <div class="flex items-center gap-2.5">
+          <i data-lucide="zap" class="w-5 h-5 text-[#28cd41]"></i>
+          <span class="font-display text-lg font-semibold tracking-tight">AeroVolt</span>
+        </div>
+        <div class="flex items-center gap-3">
+          <span id="healthStatus" class="text-xs text-sec">Connecting…</span>
+          <button type="button" onclick="toggleTheme()" title="Toggle Light/Dark Mode" class="w-8 h-8 rounded-full surface flex items-center justify-center text-sec hover:opacity-80 transition cursor-pointer">
+            <i id="themeIconSelector" data-lucide="moon" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </header>
+
+      <!-- Title + Search -->
+      <div class="mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 class="font-display text-4xl sm:text-5xl font-semibold tracking-tight">
+            Substations
+          </h1>
+          <p class="mt-2 text-[15px] text-sec">
+            Bhubaneswar 33/11 kV primary and neighborhood feeders.
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2 w-full sm:w-auto">
+          <div class="relative flex-1 sm:w-52">
+            <i data-lucide="search" class="w-4 h-4 text-mut absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input id="clusterSearch" type="text" placeholder="Search substation" oninput="filterClusterList()"
+              class="w-full pl-9 pr-4 py-2 text-xs sm:text-sm rounded-full surface focus:outline-none focus:ring-2 focus:ring-[#0071e3]/30" />
+          </div>
+          <button type="button" onclick="openAddAreaModal()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#0071e3] dark:bg-[#0a84ff] text-white text-xs sm:text-sm font-medium hover:opacity-90 transition cursor-pointer shrink-0">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            <span>Add Area</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Custom Operational Areas (Shown when custom areas exist) -->
+      <div id="customSection" class="hidden mb-7">
+        <div class="flex items-center justify-between px-1 mb-2">
+          <span class="text-xs font-medium text-sec">Your Operational Areas</span>
+          <span id="customCount" class="text-xs text-mut tnum">0</span>
+        </div>
+        <div id="customClusterList" class="surface rounded-[22px] divide-y border-hair overflow-hidden"></div>
+      </div>
+
+      <!-- Built-in Bhubaneswar Substations -->
+      <div id="builtinSection">
+        <div class="flex items-center justify-between px-1 mb-2">
+          <span class="text-xs font-medium text-sec">Bhubaneswar Grid</span>
+          <span id="builtinCount" class="text-xs text-mut tnum">0</span>
+        </div>
+        <div id="clusterList" class="surface rounded-[22px] divide-y border-hair overflow-hidden max-h-[480px] overflow-y-auto" style="--tw-divide-opacity: 1;">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+    </div>
+
+    <footer class="max-w-2xl w-full mx-auto mt-14 flex items-center justify-between text-xs text-mut">
+      <span id="footerSolver">10-Bus AC Power Flow</span>
+      <span>Bhubaneswar, Odisha</span>
+    </footer>
+  </main>
+
+  <!-- ADD OPERATIONAL AREA MODAL -->
+  <div id="addAreaModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="surface rounded-[24px] w-full max-w-xl p-6 shadow-2xl my-auto">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 class="font-display text-xl font-semibold">Add Operational Area</h2>
+          <p class="text-xs text-sec mt-0.5">Click the map to select your substation location and coverage area</p>
+        </div>
+        <button type="button" onclick="closeAddAreaModal()" class="w-8 h-8 rounded-full surface-inset flex items-center justify-center text-sec hover:opacity-80 cursor-pointer">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <form id="addAreaForm" onsubmit="submitAddArea(event)" class="space-y-3.5">
+        <!-- Interactive Map Area Picker -->
+        <div>
+          <div class="flex items-center justify-between text-xs mb-1.5">
+            <span id="pickerCoordLabel" class="text-sec tnum">Selected: 20.2961° N, 85.8245° E</span>
+            <span id="pickerRadiusLabel" class="text-[#0071e3] dark:text-[#0a84ff] font-medium tnum">1.5 km radius</span>
+          </div>
+          <div class="rounded-2xl overflow-hidden border border-hair">
+            <div id="areaPickerMap"></div>
+          </div>
+          <div class="mt-2 flex items-center gap-3">
+            <span class="text-[11px] text-sec shrink-0">Area Radius</span>
+            <input id="areaRadiusKm" type="range" min="0.5" max="5.0" step="0.25" value="1.5" oninput="updatePickerRadius()"
+              class="w-full accent-[#0071e3] cursor-pointer" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs text-sec block mb-1">Substation / Area Name</label>
+            <input id="areaName" type="text" required placeholder="e.g. Kalinga Vihar"
+              class="w-full px-3.5 py-2 rounded-xl surface-inset text-sm focus:outline-none focus:ring-2 focus:ring-[#0071e3]/30" />
+          </div>
+          <div>
+            <label class="text-xs text-sec block mb-1">Area Type</label>
+            <select id="areaType" class="w-full px-3.5 py-2 rounded-xl surface-inset text-sm focus:outline-none focus:ring-2 focus:ring-[#0071e3]/30">
+              <option value="High_PV_Res">Residential</option>
+              <option value="IT_Mixed">IT &amp; Mixed</option>
+              <option value="Commercial">Commercial</option>
+              <option value="Industrial">Industrial</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div>
+            <label class="text-xs text-sec block mb-1">PV (kW)</label>
+            <input id="areaPvKw" type="number" step="10" min="50" value="1800" required
+              class="w-full px-3 py-2 rounded-xl surface-inset text-sm tnum focus:outline-none focus:ring-2 focus:ring-[#0071e3]/30" />
+          </div>
+          <div>
+            <label class="text-xs text-sec block mb-1">Load (kW)</label>
+            <input id="areaLoadKw" type="number" step="10" min="50" value="1500" required
+              class="w-full px-3 py-2 rounded-xl surface-inset text-sm tnum focus:outline-none focus:ring-2 focus:ring-[#0071e3]/30" />
+          </div>
+          <div>
+            <label class="text-xs text-sec block mb-1">Tx (MVA)</label>
+            <input id="areaTxMva" type="number" step="0.1" min="0.5" value="5.0" required
+              class="w-full px-3 py-2 rounded-xl surface-inset text-sm tnum focus:outline-none focus:ring-2 focus:ring-[#0071e3]/30" />
+          </div>
+          <div>
+            <label class="text-xs text-sec block mb-1">BESS (kW)</label>
+            <input id="areaBessKw" type="number" step="10" min="0" value="650" required
+              class="w-full px-3 py-2 rounded-xl surface-inset text-sm tnum focus:outline-none focus:ring-2 focus:ring-[#0071e3]/30" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs text-sec block mb-1">Latitude</label>
+            <input id="areaLat" type="number" step="0.0001" value="20.2961" oninput="syncPickerFromInputs()" required
+              class="w-full px-3.5 py-2 rounded-xl surface-inset text-sm tnum focus:outline-none focus:ring-2 focus:ring-[#0071e3]/30" />
+          </div>
+          <div>
+            <label class="text-xs text-sec block mb-1">Longitude</label>
+            <input id="areaLon" type="number" step="0.0001" value="85.8245" oninput="syncPickerFromInputs()" required
+              class="w-full px-3.5 py-2 rounded-xl surface-inset text-sm tnum focus:outline-none focus:ring-2 focus:ring-[#0071e3]/30" />
+          </div>
+        </div>
+
+        <div>
+          <label class="text-xs text-sec block mb-1">Operational Feeder Zones (comma-separated, optional)</label>
+          <input id="areaZones" type="text" placeholder="Sector A, Market Yard, Housing Block 1, ..."
+            class="w-full px-3.5 py-2 rounded-xl surface-inset text-sm focus:outline-none focus:ring-2 focus:ring-[#0071e3]/30" />
+        </div>
+
+        <p id="addAreaError" class="hidden text-xs text-[#d70015] dark:text-[#ff453a]"></p>
+
+        <div class="pt-2 flex items-center justify-end gap-2">
+          <button type="button" onclick="closeAddAreaModal()" class="px-4 py-2 rounded-full surface-inset text-xs sm:text-sm font-medium cursor-pointer">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-full bg-[#0071e3] dark:bg-[#0a84ff] text-white text-xs sm:text-sm font-medium hover:opacity-90 transition cursor-pointer">Save &amp; Open</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 2: OPERATOR CONSOLE                                              -->
+  <!-- ===================================================================== -->
+  <div id="dashboardView" class="hidden min-h-screen flex flex-col">
+
+    <!-- Sticky Translucent Navigation Bar -->
+    <nav class="sticky top-0 z-30 nav-bar backdrop-blur-xl">
+      <div class="max-w-5xl mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-4">
+        <button type="button" onclick="showSelector()" class="inline-flex items-center gap-1 text-sm font-medium text-[#0071e3] dark:text-[#0a84ff] hover:opacity-80 transition cursor-pointer shrink-0">
+          <i data-lucide="chevron-left" class="w-4 h-4"></i>
+          <span>Substations</span>
+        </button>
+
+        <!-- Segmented Control -->
+        <div class="hidden sm:flex items-center p-0.5 rounded-full seg-group text-xs font-medium">
+          <button id="btnScenarioLive" type="button" onclick="setScenario('live')" class="px-3.5 py-1 rounded-full transition cursor-pointer">Live</button>
+          <button id="btnScenarioSunny" type="button" onclick="setScenario('sunny')" class="px-3.5 py-1 rounded-full transition cursor-pointer">Noon Surplus</button>
+          <button id="btnScenarioCloud" type="button" onclick="setScenario('cloud')" class="px-3.5 py-1 rounded-full transition cursor-pointer">Cloud Shock</button>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" onclick="downloadExcel()" title="Download Time-Series DB as Excel (.xlsx)" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full seg-group text-xs font-medium hover:opacity-80 transition cursor-pointer">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">Excel</span>
+          </button>
+          <button type="button" onclick="toggleTheme()" title="Toggle Light/Dark Mode" class="inline-flex items-center justify-center w-8 h-8 rounded-full text-sec hover:opacity-75 transition cursor-pointer">
+            <i id="themeIconDash" data-lucide="moon" class="w-4 h-4"></i>
+          </button>
+          <button type="button" onclick="loadClusterData()" title="Refresh" class="inline-flex items-center justify-center w-8 h-8 rounded-full text-sec hover:opacity-75 transition cursor-pointer">
+            <i data-lucide="refresh-cw" id="refreshIcon" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile Segmented Control -->
+      <div class="sm:hidden px-5 pb-3">
+        <div class="grid grid-cols-3 p-0.5 rounded-full seg-group text-xs font-medium">
+          <button id="btnScenarioLiveMob" type="button" onclick="setScenario('live')" class="py-1 rounded-full transition cursor-pointer">Live</button>
+          <button id="btnScenarioSunnyMob" type="button" onclick="setScenario('sunny')" class="py-1 rounded-full transition cursor-pointer">Noon Surplus</button>
+          <button id="btnScenarioCloudMob" type="button" onclick="setScenario('cloud')" class="py-1 rounded-full transition cursor-pointer">Cloud Shock</button>
+        </div>
+      </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="flex-1 w-full max-w-5xl mx-auto px-5 sm:px-8 py-8 sm:py-10 space-y-6">
+
+      <!-- HERO SUMMARY -->
+      <section class="pb-6 border-b border-hair">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <span id="heroMeta" class="text-xs text-sec tnum">Chandrasekharpur · IST</span>
+          <span id="heroHealth" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#28cd41]/15 text-[#248a3d] dark:text-[#30d158]">
+            Healthy
+          </span>
+        </div>
+
+        <div class="flex flex-col sm:flex-row sm:items-baseline justify-between gap-4">
+          <div>
+            <div class="flex items-baseline gap-2">
+              <h1 id="heroNetKw" class="font-display text-5xl sm:text-6xl font-semibold tracking-tight tnum">0.0</h1>
+              <span class="text-xl text-sec font-normal">kW</span>
+            </div>
+            <p id="heroSubtitle" class="mt-1.5 text-sm text-sec">Loading substation telemetry…</p>
+          </div>
+
+          <div class="flex items-center gap-6 sm:gap-8 tnum pt-2 sm:pt-0">
+            <div>
+              <span class="text-xs text-sec block">Solar PV</span>
+              <strong id="heroPv" class="font-display text-lg font-medium">0.0 kW</strong>
+            </div>
+            <div>
+              <span class="text-xs text-sec block">Demand</span>
+              <strong id="heroDemand" class="font-display text-lg font-medium">0.0 kW</strong>
+            </div>
+            <div>
+              <span class="text-xs text-sec block">Sky</span>
+              <strong id="heroSky" class="font-display text-lg font-medium">--°C</strong>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TWO-COLUMN BENTO: 30-MIN FORECAST + 10-BUS VOLTAGE -->
+      <section class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+
+        <!-- Card 1: 30-Minute Nowcast -->
+        <div class="surface rounded-[22px] p-6 flex flex-col justify-between">
+          <div class="flex items-start justify-between gap-2 mb-5">
+            <div>
+              <h2 class="font-display text-base font-semibold">10-Minute Forecast</h2>
+              <p id="forecastSub" class="text-xs text-sec mt-0.5">Solar P50 with P10–P90 band vs. demand</p>
+            </div>
+            <span id="rampBadge" class="text-xs font-medium text-sec tnum">0% 3m drop</span>
+          </div>
+
+          <div class="relative h-[260px]">
+            <canvas id="nowcastChart"></canvas>
+          </div>
+
+          <div class="mt-4 pt-4 border-t border-hair flex items-center justify-between text-xs text-sec tnum">
+            <span>3m P10: <strong id="valP10" class="font-medium" style="color: var(--text-primary)">0 kW</strong></span>
+            <span>P50: <strong id="valP50" class="font-medium" style="color: var(--text-primary)">0 kW</strong></span>
+            <span>P90: <strong id="valP90" class="font-medium" style="color: var(--text-primary)">0 kW</strong></span>
+          </div>
+        </div>
+
+        <!-- Card 2: 10-Bus Voltage Profile -->
+        <div class="surface rounded-[22px] p-6 flex flex-col justify-between">
+          <div class="flex items-center justify-between gap-2 mb-5">
+            <div>
+              <h2 class="font-display text-base font-semibold">10-Bus Voltage</h2>
+              <p id="gridSub" class="text-xs text-sec mt-0.5 tnum">0.95 – 1.05 p.u. nominal</p>
+            </div>
+            <span class="text-xs text-sec">Base vs. Mitigated</span>
+          </div>
+
+          <div class="relative h-[260px]">
+            <canvas id="voltageChart"></canvas>
+          </div>
+
+          <div class="mt-4 pt-4 border-t border-hair flex items-center justify-between text-xs text-sec tnum">
+            <span>Current: <strong id="valAmps" class="font-medium" style="color: var(--text-primary)">0.0 A</strong></span>
+            <span>Tx Load: <strong id="valTrafo" class="font-medium" style="color: var(--text-primary)">0.0%</strong></span>
+            <span>Loss: <strong id="valLoss" class="font-medium" style="color: var(--text-primary)">0.0 kW</strong></span>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- TWO-COLUMN VISUALIZATIONS: NET DEMAND SWING + CAPACITY & DER CUSHION -->
+      <section class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+
+        <!-- Viz 1: 30-Min Net Grid Swing & Cloud Cover -->
+        <div class="surface rounded-[22px] p-6 flex flex-col justify-between">
+          <div class="flex items-start justify-between gap-2 mb-5">
+            <div>
+              <h2 class="font-display text-base font-semibold">Net Demand Swing &amp; Cloud</h2>
+              <p class="text-xs text-sec mt-0.5">Import bursts (+) vs. solar export surpluses (−)</p>
+            </div>
+            <span id="swingSummaryBadge" class="text-xs font-medium text-sec tnum">6 intervals</span>
+          </div>
+
+          <div class="relative h-[230px]">
+            <canvas id="netImpactChart"></canvas>
+          </div>
+
+          <div class="mt-4 pt-4 border-t border-hair flex items-center justify-between text-xs text-sec tnum">
+            <span>Cloud Now: <strong id="valCloudNow" class="font-medium" style="color: var(--text-primary)">--%</strong></span>
+            <span>Upwind: <strong id="valCloudUpwind" class="font-medium" style="color: var(--text-primary)">--%</strong></span>
+            <span>Rain Prob: <strong id="valRainProb" class="font-medium" style="color: var(--text-primary)">--%</strong></span>
+          </div>
+        </div>
+
+        <!-- Viz 2: Transformer Utilization & DER Cushion Breakdown -->
+        <div class="surface rounded-[22px] p-6 flex flex-col justify-between">
+          <div class="flex items-start justify-between gap-2 mb-5">
+            <div>
+              <h2 class="font-display text-base font-semibold">Substation Load &amp; Reserve</h2>
+              <p class="text-xs text-sec mt-0.5">Power balance and active mitigation headroom</p>
+            </div>
+            <span id="trafoBadge" class="text-xs font-medium text-sec tnum">0.0% Tx</span>
+          </div>
+
+          <div class="relative h-[230px]">
+            <canvas id="capacityChart"></canvas>
+          </div>
+
+          <div class="mt-4 pt-4 border-t border-hair flex items-center justify-between text-xs text-sec tnum">
+            <span>Power Factor: <strong id="valPf" class="font-medium" style="color: var(--text-primary)">0.000</strong></span>
+            <span>Reactive Q: <strong id="valSubQ" class="font-medium" style="color: var(--text-primary)">0.0 kVAR</strong></span>
+            <span>GHI: <strong id="valGhi" class="font-medium" style="color: var(--text-primary)">0 W/m²</strong></span>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ACTIVE CONTROL & DIRECTIVES -->
+      <section class="surface rounded-[22px] p-6">
+        <div class="flex items-center justify-between gap-2 mb-4">
+          <h2 class="font-display text-base font-semibold">Dispatch &amp; Control</h2>
+          <span id="solverTag" class="text-xs text-sec">distflow</span>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5 tnum">
+          <div class="surface-inset rounded-2xl px-4 py-3">
+            <span class="text-xs text-sec block">BESS</span>
+            <strong id="actBess" class="font-display text-base font-semibold mt-0.5 block">0.0 kW</strong>
+          </div>
+          <div class="surface-inset rounded-2xl px-4 py-3">
+            <span class="text-xs text-sec block">Volt-VAR</span>
+            <strong id="actVoltVar" class="font-display text-base font-semibold mt-0.5 block">0.0 kVAR</strong>
+          </div>
+          <div class="surface-inset rounded-2xl px-4 py-3">
+            <span class="text-xs text-sec block">EV / HVAC</span>
+            <strong id="actEvShift" class="font-display text-base font-semibold mt-0.5 block">0.0 kW</strong>
+          </div>
+          <div class="surface-inset rounded-2xl px-4 py-3">
+            <span class="text-xs text-sec block">OLTC Tap</span>
+            <strong id="actOltc" class="font-display text-base font-semibold mt-0.5 block">Tap 0</strong>
+          </div>
+        </div>
+
+        <ul id="promptsList" class="divide-y border-hair text-sm">
+          <!-- Populated from grid.operator_prompts -->
+        </ul>
+      </section>
+
+      <!-- 10-MINUTE SCHEDULE -->
+      <section class="surface rounded-[22px] overflow-hidden">
+        <div class="px-6 py-4 border-b border-hair flex items-center justify-between">
+          <h2 class="font-display text-base font-semibold">10-Minute Schedule</h2>
+          <span class="text-xs text-sec">1-min intervals</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse tnum">
+            <thead class="text-xs text-sec border-b border-hair">
+              <tr>
+                <th class="py-3 px-6 font-medium">Time</th>
+                <th class="py-3 px-4 font-medium">Condition</th>
+                <th class="py-3 px-4 font-medium text-right">Cloud</th>
+                <th class="py-3 px-4 font-medium text-right">Solar P50</th>
+                <th class="py-3 px-6 font-medium text-right">Net Grid</th>
+              </tr>
+            </thead>
+            <tbody id="scheduleBody" class="divide-y border-hair text-sm">
+              <!-- Populated from nowcast[] -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    const API_BASE = window.location.pathname
+      .replace(/\/index\.html$/, "")
+      .replace(/\/+$/, "");
+    const apiUrl = (path) => `${API_BASE}${path}`;
+
+    const CLUSTER_META = {
+      Chandrasekharpur: { name: "Chandrasekharpur", role: "Residential · 2.8 MW PV · 5.0 MVA", lat: 20.3346, lon: 85.8128 },
+      Patia: { name: "Patia", role: "IT & Mixed · 2.4 MW PV · 5.0 MVA", lat: 20.3553, lon: 85.8240 },
+      Saheed_Nagar: { name: "Saheed Nagar", role: "Commercial · 1.5 MW PV · 6.3 MVA", lat: 20.2893, lon: 85.8460 },
+      Mancheswar: { name: "Mancheswar", role: "Industrial · 1.9 MW PV · 6.3 MVA", lat: 20.3080, lon: 85.8570 },
+      Rasulgarh: { name: "Rasulgarh", role: "East Hub · 1.6 MW PV · 5.0 MVA", lat: 20.2970, lon: 85.8650 },
+      Nayapalli: { name: "Nayapalli", role: "IRC Village · 2.1 MW PV · 5.0 MVA", lat: 20.2950, lon: 85.8120 },
+      Khandagiri: { name: "Khandagiri", role: "West Corridor · 2.2 MW PV · 5.0 MVA", lat: 20.2620, lon: 85.7820 },
+      Kalpana: { name: "Kalpana", role: "BJB Nagar · 1.4 MW PV · 5.0 MVA", lat: 20.2580, lon: 85.8420 },
+      Unit_8: { name: "Unit-8", role: "Central Gov · 1.7 MW PV · 5.0 MVA", lat: 20.2780, lon: 85.8160 },
+      Baramunda: { name: "Baramunda", role: "West Housing · 1.85 MW PV · 5.0 MVA", lat: 20.2790, lon: 85.7980 },
+      Pokhariput: { name: "Pokhariput", role: "South Residential · 1.35 MW PV · 3.15 MVA", lat: 20.2378, lon: 85.8089 },
+      Dumduma: { name: "Dumduma", role: "Housing Board · 1.45 MW PV · 3.15 MVA", lat: 20.2455, lon: 85.7873 },
+      Laxmisagar: { name: "Laxmisagar", role: "Central East · 1.1 MW PV · 3.15 MVA", lat: 20.2685, lon: 85.8485 },
+      Samantarapur: { name: "Samantarapur", role: "Old Town South · 0.98 MW PV · 3.15 MVA", lat: 20.2340, lon: 85.8430 },
+      Tamando: { name: "Tamando", role: "NH-16 West · 1.6 MW PV · 3.15 MVA", lat: 20.2390, lon: 85.7470 },
+      Hanspal: { name: "Hanspal", role: "East Highway · 1.25 MW PV · 3.15 MVA", lat: 20.3154, lon: 85.8812 },
+      Pahala: { name: "Pahala", role: "North-East Corridor · 1.3 MW PV · 3.15 MVA", lat: 20.3439, lon: 85.8862 },
+      Ghatikia: { name: "Ghatikia", role: "Kalinga Studio · 1.55 MW PV · 3.15 MVA", lat: 20.2710, lon: 85.7641 },
+      Badagada: { name: "Badagada", role: "Brit Colony · 0.95 MW PV · 3.15 MVA", lat: 20.2494, lon: 85.8492 },
+      Kalinga_Nagar: { name: "Kalinga Nagar", role: "West Suburb · 1.4 MW PV · 3.15 MVA", lat: 20.2397, lon: 85.7628 },
+      Infocity: { name: "Infocity", role: "SEZ Tech Park · 1.75 MW PV · 5.0 MVA", lat: 20.3447, lon: 85.8038 },
+      Raghunathpur: { name: "Raghunathpur", role: "North Feeder · 1.3 MW PV · 3.15 MVA", lat: 20.3200, lon: 85.8150 }
+    };
+
+    let allClusters = Object.keys(CLUSTER_META);
+    let activeCluster = "Chandrasekharpur";
+    let activeScenario = "live";
+    let isDarkMode = false;
+    let nowcastChart = null;
+    let voltageChart = null;
+    let netImpactChart = null;
+    let capacityChart = null;
+    let lastPayload = null;
+    let lastDbGraphs = null;
+    let pickerMap = null;
+    let pickerMarker = null;
+    let pickerCircle = null;
+
+    function downloadExcel() {
+      window.location.href = apiUrl(`/api/db/export?cluster_id=${encodeURIComponent(activeCluster)}`);
+    }
+
+    function applyTheme(dark) {
+      isDarkMode = dark;
+      document.documentElement.classList.toggle("dark", dark);
+      localStorage.setItem("aerovolt_theme", dark ? "dark" : "light");
+
+      const iconName = dark ? "sun" : "moon";
+      ["themeIconSelector", "themeIconDash"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.setAttribute("data-lucide", iconName);
+      });
+      lucide.createIcons();
+
+      const pickerEl = document.getElementById("areaPickerMap");
+      if (pickerEl) pickerEl.classList.toggle("dark-tiles", dark);
+
+      if (lastDbGraphs) {
+        renderNowcastChart(lastDbGraphs);
+        renderVoltageChart(lastDbGraphs.voltage.bus_names, lastDbGraphs.voltage.vm_base_pu, lastDbGraphs.voltage.vm_ctrl_pu);
+        renderNetImpactChart(lastDbGraphs);
+        renderCapacityChart(lastDbGraphs.capacity, lastDbGraphs.capacity);
+      }
+    }
+
+    function toggleTheme() {
+      applyTheme(!isDarkMode);
+    }
+
+    async function initApp() {
+      const saved = localStorage.getItem("aerovolt_theme");
+      applyTheme(saved === "dark");
+
+      let clusters = Object.keys(CLUSTER_META);
+      try {
+        const res = await fetch(apiUrl("/api/health"));
+        if (res.ok) {
+          const data = await res.json();
+          clusters = data.clusters || clusters;
+          if (Array.isArray(data.cluster_meta)) {
+            data.cluster_meta.forEach(m => {
+              CLUSTER_META[m.id] = m;
+            });
+          }
+          document.getElementById("healthStatus").textContent = `Online · ${data.grid_solver}`;
+          document.getElementById("footerSolver").textContent = `${data.model?.architecture || "LSTM-GRU 30m"} · ${data.grid_solver}`;
+        }
+      } catch {
+        document.getElementById("healthStatus").textContent = "Offline";
+      }
+      allClusters = clusters;
+      renderClusterList(allClusters);
+    }
+
+    function openAddAreaModal() {
+      document.getElementById("addAreaError").classList.add("hidden");
+      document.getElementById("addAreaModal").classList.remove("hidden");
+      lucide.createIcons();
+      setTimeout(initAreaPickerMap, 80);
+    }
+
+    function closeAddAreaModal() {
+      document.getElementById("addAreaModal").classList.add("hidden");
+    }
+
+    function initAreaPickerMap() {
+      const lat = Number(document.getElementById("areaLat").value) || 20.2961;
+      const lon = Number(document.getElementById("areaLon").value) || 85.8245;
+      const radiusM = (Number(document.getElementById("areaRadiusKm").value) || 1.5) * 1000;
+
+      const pickerEl = document.getElementById("areaPickerMap");
+      if (pickerEl) pickerEl.classList.toggle("dark-tiles", isDarkMode);
+
+      if (!pickerMap) {
+        pickerMap = L.map("areaPickerMap", { zoomControl: true }).setView([lat, lon], 13);
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          attribution: "&copy; OpenStreetMap",
+          maxZoom: 18
+        }).addTo(pickerMap);
+
+        pickerMarker = L.marker([lat, lon], { draggable: true }).addTo(pickerMap);
+        pickerCircle = L.circle([lat, lon], {
+          radius: radiusM,
+          color: "#0071e3",
+          weight: 2,
+          fillColor: "#0071e3",
+          fillOpacity: 0.16
+        }).addTo(pickerMap);
+
+        pickerMap.on("click", (e) => {
+          setPickerCoords(e.latlng.lat, e.latlng.lng);
+        });
+        pickerMarker.on("dragend", () => {
+          const pos = pickerMarker.getLatLng();
+          setPickerCoords(pos.lat, pos.lng);
+        });
+      } else {
+        pickerMap.invalidateSize();
+        setPickerCoords(lat, lon, false);
+      }
+    }
+
+    function setPickerCoords(lat, lon, updateInputs = true) {
+      const fLat = +lat.toFixed(4);
+      const fLon = +lon.toFixed(4);
+      if (updateInputs) {
+        document.getElementById("areaLat").value = fLat;
+        document.getElementById("areaLon").value = fLon;
+      }
+      document.getElementById("pickerCoordLabel").textContent = `Selected: ${fLat}° N, ${fLon}° E`;
+      if (pickerMarker) pickerMarker.setLatLng([fLat, fLon]);
+      if (pickerCircle) pickerCircle.setLatLng([fLat, fLon]);
+      if (pickerMap) pickerMap.panTo([fLat, fLon]);
+    }
+
+    function syncPickerFromInputs() {
+      const lat = Number(document.getElementById("areaLat").value);
+      const lon = Number(document.getElementById("areaLon").value);
+      if (Number.isFinite(lat) && Number.isFinite(lon)) {
+        setPickerCoords(lat, lon, false);
+      }
+    }
+
+    function updatePickerRadius() {
+      const km = Number(document.getElementById("areaRadiusKm").value) || 1.5;
+      document.getElementById("pickerRadiusLabel").textContent = `${km.toFixed(2).replace(/\.00$/, "")} km radius`;
+      if (pickerCircle) pickerCircle.setRadius(km * 1000);
+    }
+
+    async function submitAddArea(e) {
+      e.preventDefault();
+      const errEl = document.getElementById("addAreaError");
+      errEl.classList.add("hidden");
+
+      const zonesRaw = document.getElementById("areaZones").value || "";
+      const feederBuses = zonesRaw.split(",").map(s => s.trim()).filter(Boolean);
+
+      const payload = {
+        name: document.getElementById("areaName").value.trim(),
+        area_type: document.getElementById("areaType").value,
+        installed_pv_kw: Number(document.getElementById("areaPvKw").value),
+        base_load_kw: Number(document.getElementById("areaLoadKw").value),
+        tx_mva: Number(document.getElementById("areaTxMva").value),
+        bess_max_kw: Number(document.getElementById("areaBessKw").value),
+        lat: Number(document.getElementById("areaLat").value),
+        lon: Number(document.getElementById("areaLon").value),
+        feeder_buses: feederBuses
+      };
+
+      try {
+        const res = await fetch(apiUrl("/api/substations"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (res.status === 404) {
+          throw new Error("Backend route not loaded yet — stop the running server (Ctrl+C) and restart ./run.sh.");
+        }
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Failed to add operational area");
+
+        closeAddAreaModal();
+        document.getElementById("addAreaForm").reset();
+        await initApp();
+        await openCluster(data.cluster_id);
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.remove("hidden");
+      }
+    }
+
+    async function deleteCustomArea(evt, clusterId) {
+      evt.stopPropagation();
+      try {
+        const res = await fetch(apiUrl(`/api/substations/${encodeURIComponent(clusterId)}`), { method: "DELETE" });
+        if (res.ok) {
+          delete CLUSTER_META[clusterId];
+          await initApp();
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function filterClusterList() {
+      const q = (document.getElementById("clusterSearch")?.value || "").trim().toLowerCase();
+      const filtered = allClusters.filter(id => {
+        const m = CLUSTER_META[id] || { name: id, role: "" };
+        return !q || m.name.toLowerCase().includes(q) || m.role.toLowerCase().includes(q) || id.toLowerCase().includes(q);
+      });
+      renderClusterList(filtered);
+    }
+
+    function buildClusterRow(id) {
+      const m = CLUSTER_META[id] || { name: id.replaceAll("_", " "), role: "33/11 kV Feeder", custom: false };
+      const delBtn = m.custom
+        ? `<button type="button" onclick="deleteCustomArea(event, '${id}')" title="Remove operational area" class="p-1.5 rounded-full text-mut hover:text-[#d70015] dark:hover:text-[#ff453a] transition cursor-pointer"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>`
+        : "";
+      return `
+        <div onclick="openCluster('${id}')" role="button" tabindex="0" class="w-full px-5 py-4 flex items-center justify-between gap-4 text-left surface-interactive cursor-pointer">
+          <div>
+            <span class="font-display text-base font-medium block">${m.name}</span>
+            <span class="text-xs text-sec block mt-0.5">${m.role}</span>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            ${delBtn}
+            <i data-lucide="chevron-right" class="w-4 h-4 text-mut"></i>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderClusterList(clusters) {
+      const customIds = clusters.filter(id => CLUSTER_META[id]?.custom);
+      const builtinIds = clusters.filter(id => !CLUSTER_META[id]?.custom);
+
+      const customSec = document.getElementById("customSection");
+      const customList = document.getElementById("customClusterList");
+      const builtinSec = document.getElementById("builtinSection");
+      const builtinList = document.getElementById("clusterList");
+
+      customSec.classList.toggle("hidden", customIds.length === 0);
+      document.getElementById("customCount").textContent = customIds.length;
+      customList.innerHTML = customIds.map(buildClusterRow).join("");
+
+      builtinSec.classList.toggle("hidden", builtinIds.length === 0);
+      document.getElementById("builtinCount").textContent = builtinIds.length;
+      builtinList.innerHTML = builtinIds.map(buildClusterRow).join("");
+
+      lucide.createIcons();
+    }
+
+    function showSelector() {
+      document.getElementById("dashboardView").classList.add("hidden");
+      document.getElementById("selectorView").classList.remove("hidden");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    async function openCluster(clusterId) {
+      activeCluster = clusterId;
+      document.getElementById("selectorView").classList.add("hidden");
+      document.getElementById("dashboardView").classList.remove("hidden");
+      window.scrollTo({ top: 0 });
+      updateScenarioButtons();
+      await loadClusterData();
+    }
+
+    function setScenario(mode) {
+      activeScenario = mode;
+      updateScenarioButtons();
+      loadClusterData();
+    }
+
+    function updateScenarioButtons() {
+      const on = "px-3.5 py-1 rounded-full seg-active transition cursor-pointer";
+      const off = "px-3.5 py-1 rounded-full seg-idle transition cursor-pointer";
+      const onMob = "py-1 rounded-full seg-active transition cursor-pointer";
+      const offMob = "py-1 rounded-full seg-idle transition cursor-pointer";
+
+      document.getElementById("btnScenarioLive").className = activeScenario === "live" ? on : off;
+      document.getElementById("btnScenarioSunny").className = activeScenario === "sunny" ? on : off;
+      document.getElementById("btnScenarioCloud").className = activeScenario === "cloud" ? on : off;
+
+      document.getElementById("btnScenarioLiveMob").className = activeScenario === "live" ? onMob : offMob;
+      document.getElementById("btnScenarioSunnyMob").className = activeScenario === "sunny" ? onMob : offMob;
+      document.getElementById("btnScenarioCloudMob").className = activeScenario === "cloud" ? onMob : offMob;
+    }
+
+    async function loadClusterData() {
+      const icon = document.getElementById("refreshIcon");
+      if (icon) icon.classList.add("animate-spin");
+
+      try {
+        const res = await fetch(apiUrl(`/api/substation/${encodeURIComponent(activeCluster)}?scenario=${encodeURIComponent(activeScenario)}`));
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        const dbRes = await fetch(apiUrl(`/api/db/graphs/${encodeURIComponent(activeCluster)}?scenario=${encodeURIComponent(activeScenario)}`));
+        const dbGraphs = dbRes.ok ? await dbRes.json() : null;
+
+        renderDashboard(data, dbGraphs);
+      } catch (err) {
+        console.error(err);
+      } finally {
+        if (icon) setTimeout(() => icon.classList.remove("animate-spin"), 250);
+      }
+    }
+
+    function renderDashboard(data, dbGraphs = null) {
+      const meta = CLUSTER_META[data.cluster_id] || { name: data.cluster_id.replaceAll("_", " "), lat: 20.3268, lon: 85.8189 };
+      const w = data.weather;
+      const p = data.power;
+      const g = data.grid;
+      const nowcast = data.nowcast || [];
+
+      document.getElementById("heroMeta").textContent = `${meta.name} · ${data.timestamp_ist} IST`;
+      const healthEl = document.getElementById("heroHealth");
+      if (g.health_status === "RED") {
+        healthEl.textContent = "Alert";
+        healthEl.className = "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#ff3b30]/15 text-[#d70015] dark:text-[#ff453a]";
+      } else if (g.health_status === "YELLOW") {
+        healthEl.textContent = "Caution";
+        healthEl.className = "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#ff9500]/15 text-[#c93400] dark:text-[#ff9f0a]";
+      } else {
+        healthEl.textContent = "Healthy";
+        healthEl.className = "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#28cd41]/15 text-[#248a3d] dark:text-[#30d158]";
+      }
+
+      document.getElementById("heroNetKw").textContent = `${g.substation_p_kw >= 0 ? "" : "−"}${Math.abs(g.substation_p_kw).toFixed(1)}`;
+      document.getElementById("heroSubtitle").textContent = `${g.flow_direction} · Power factor ${g.power_factor.toFixed(2)}`;
+      document.getElementById("heroPv").textContent = `${p.total_produced_kw.toFixed(1)} kW`;
+      document.getElementById("heroDemand").textContent = `${p.total_demand_kw.toFixed(1)} kW`;
+      document.getElementById("heroSky").textContent = `${w.temp_c.toFixed(0)}°C · ${w.weather_label}`;
+
+      document.getElementById("forecastSub").textContent = data.model_arch;
+      const rampEl = document.getElementById("rampBadge");
+      rampEl.textContent = `${p.worst_drop_15m_pct.toFixed(0)}% 3m drop`;
+      rampEl.className = p.worst_drop_15m_pct >= 40
+        ? "text-xs font-medium text-[#c93400] dark:text-[#ff9f0a] tnum"
+        : "text-xs font-medium text-sec tnum";
+
+      document.getElementById("valP10").textContent = `${Math.round(p.pred_p10_15m_kw)} kW`;
+      document.getElementById("valP50").textContent = `${Math.round(p.pred_p50_15m_kw)} kW`;
+      document.getElementById("valP90").textContent = `${Math.round(p.pred_p90_15m_kw)} kW`;
+
+      const vMin = Math.min(...g.vm_ctrl_pu);
+      const vMax = Math.max(...g.vm_ctrl_pu);
+      document.getElementById("gridSub").textContent = `${vMin.toFixed(3)} – ${vMax.toFixed(3)} p.u.`;
+      document.getElementById("valAmps").textContent = `${g.feeder_i_a.toFixed(1)} A`;
+      document.getElementById("valTrafo").textContent = `${g.trafo_load_pct.toFixed(1)}%`;
+      document.getElementById("valLoss").textContent = `${g.line_loss_kw.toFixed(2)} kW`;
+
+      document.getElementById("solverTag").textContent = g.solver;
+      document.getElementById("actBess").textContent = `${g.bess_dispatch_kw >= 0 ? "+" : ""}${g.bess_dispatch_kw.toFixed(1)} kW`;
+      document.getElementById("actVoltVar").textContent = `${g.inverter_q_kvar >= 0 ? "+" : ""}${g.inverter_q_kvar.toFixed(1)} kVAR`;
+      document.getElementById("actEvShift").textContent = `${g.ev_hvac_shift_kw >= 0 ? "+" : ""}${g.ev_hvac_shift_kw.toFixed(1)} kW`;
+      document.getElementById("actOltc").textContent = `Tap ${g.oltc_tap >= 0 ? "+" : ""}${g.oltc_tap}`;
+
+      document.getElementById("promptsList").innerHTML = (g.operator_prompts || []).map(msg => `
+        <li class="py-3 first:pt-0 last:pb-0 flex items-center gap-3">
+          <span class="w-1.5 h-1.5 rounded-full bg-[#0071e3] dark:bg-[#0a84ff] shrink-0"></span>
+          <span>${msg}</span>
+        </li>
+      `).join("");
+
+      document.getElementById("scheduleBody").innerHTML = nowcast.map(row => {
+        const netPrefix = row.net_grid_kw > 0 ? "+" : "";
+        const netColor = row.net_grid_kw < 0 ? "text-[#248a3d] dark:text-[#30d158]" : "";
+        return `
+          <tr>
+            <td class="py-3.5 px-6 font-medium">${row.lead} <span class="text-sec font-normal ml-1">${row.time_ist}</span></td>
+            <td class="py-3.5 px-4 text-sec">${row.weather}</td>
+            <td class="py-3.5 px-4 text-right text-sec">${Math.round(row.cloud_pct)}%</td>
+            <td class="py-3.5 px-4 text-right">${Math.round(row.pv_p50_kw)} kW</td>
+            <td class="py-3.5 px-6 text-right font-medium ${netColor}">${netPrefix}${row.net_grid_kw.toFixed(1)} kW</td>
+          </tr>
+        `;
+      }).join("");
+
+      lastPayload = data;
+      const graphData = dbGraphs || {
+        nowcast,
+        voltage: { bus_names: g.bus_names, vm_base_pu: g.vm_base_pu, vm_ctrl_pu: g.vm_ctrl_pu },
+        capacity: {
+          total_produced_kw: p.total_produced_kw,
+          total_demand_kw: p.total_demand_kw,
+          substation_p_kw: g.substation_p_kw,
+          bess_dispatch_kw: g.bess_dispatch_kw,
+          ev_hvac_shift_kw: g.ev_hvac_shift_kw
+        }
+      };
+      lastDbGraphs = graphData;
+
+      document.getElementById("valCloudNow").textContent = `${Math.round(w.cloud_pct)}%`;
+      document.getElementById("valCloudUpwind").textContent = `${Math.round(w.upwind_cloud_pct)}%`;
+      document.getElementById("valRainProb").textContent = `${Math.round(w.rain_prob_pct)}%`;
+      document.getElementById("trafoBadge").textContent = `${g.trafo_load_pct.toFixed(1)}% Tx`;
+      document.getElementById("valPf").textContent = g.power_factor.toFixed(3);
+      document.getElementById("valSubQ").textContent = `${g.substation_q_kvar.toFixed(1)} kVAR`;
+      document.getElementById("valGhi").textContent = `${Math.round(w.ghi_wm2)} W/m²`;
+
+      const dbNowcast = graphData.nowcast || [];
+      const minNet = Math.min(...dbNowcast.map(n => n.net_grid_kw));
+      const maxNet = Math.max(...dbNowcast.map(n => n.net_grid_kw));
+      document.getElementById("swingSummaryBadge").textContent = `${minNet.toFixed(0)} to ${maxNet >= 0 ? "+" : ""}${maxNet.toFixed(0)} kW`;
+
+      renderNowcastChart(graphData);
+      renderVoltageChart(graphData.voltage.bus_names, graphData.voltage.vm_base_pu, graphData.voltage.vm_ctrl_pu);
+      renderNetImpactChart(graphData);
+      renderCapacityChart(graphData.capacity, graphData.capacity);
+    }
+
+    function chartTheme() {
+      return isDarkMode
+        ? {
+            tick: "#8e8e93",
+            grid: "rgba(255, 255, 255, 0.06)",
+            baseLine: "rgba(255, 255, 255, 0.28)",
+            tipBg: "#1c1c1e",
+            tipTitle: "#f5f5f7",
+            tipBody: "#e5e5ea",
+            tipBorder: "rgba(255, 255, 255, 0.08)",
+            green: "#30d158",
+            blue: "#0a84ff"
+          }
+        : {
+            tick: "#6e6e73",
+            grid: "rgba(0, 0, 0, 0.06)",
+            baseLine: "rgba(0, 0, 0, 0.25)",
+            tipBg: "#ffffff",
+            tipTitle: "#1d1d1f",
+            tipBody: "#3a3a3c",
+            tipBorder: "rgba(0, 0, 0, 0.08)",
+            green: "#28cd41",
+            blue: "#0071e3"
+          };
+    }
+
+    function makeNowLinePlugin(nowIdx, timeLabel) {
+      return {
+        id: "nowLinePlugin",
+        afterDatasetsDraw(chart) {
+          if (nowIdx < 0) return;
+          const xScale = chart.scales.x;
+          const yScale = chart.scales.y;
+          if (!xScale || !yScale) return;
+          const x = xScale.getPixelForValue(nowIdx);
+          const ctx = chart.ctx;
+          ctx.save();
+          ctx.beginPath();
+          ctx.setLineDash([4, 4]);
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = isDarkMode ? "rgba(255, 255, 255, 0.55)" : "rgba(29, 29, 31, 0.45)";
+          ctx.moveTo(x, yScale.top);
+          ctx.lineTo(x, yScale.bottom);
+          ctx.stroke();
+
+          ctx.setLineDash([]);
+          ctx.font = "600 10px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          ctx.fillStyle = isDarkMode ? "rgba(255, 255, 255, 0.85)" : "rgba(29, 29, 31, 0.85)";
+          ctx.textAlign = "center";
+          ctx.fillText(timeLabel ? `Now (${timeLabel})` : "Now", x, yScale.top - 6);
+          ctx.restore();
+        }
+      };
+    }
+
+    function renderNowcastChart(graphData) {
+      const th = chartTheme();
+      const history = graphData.history || [];
+      const current = graphData.current || null;
+      const nowcast = graphData.nowcast || [];
+      const nowIdx = current ? history.length : -1;
+
+      const labels = [
+        ...history.map(h => h.label),
+        ...(current ? ["Now"] : []),
+        ...nowcast.map(n => n.lead)
+      ];
+      const pvMain = [
+        ...history.map(h => h.pv_kw),
+        ...(current ? [current.pv_kw] : []),
+        ...nowcast.map(n => n.pv_p50_kw)
+      ];
+      const p10Band = [
+        ...history.map(() => null),
+        ...(current ? [current.pv_kw] : []),
+        ...nowcast.map(n => n.pv_p10_kw)
+      ];
+      const p90Band = [
+        ...history.map(() => null),
+        ...(current ? [current.pv_kw] : []),
+        ...nowcast.map(n => n.pv_p90_kw)
+      ];
+      const loadLine = [
+        ...history.map(h => h.gross_load_kw),
+        ...(current ? [current.gross_load_kw] : []),
+        ...nowcast.map(n => n.gross_load_kw)
+      ];
+
+      const ctx = document.getElementById("nowcastChart").getContext("2d");
+      if (nowcastChart) nowcastChart.destroy();
+
+      nowcastChart = new Chart(ctx, {
+        type: "line",
+        plugins: [makeNowLinePlugin(nowIdx, current?.time_ist)],
+        data: {
+          labels,
+          datasets: [
+            { label: "P90", data: p90Band, borderColor: "transparent", pointRadius: 0, fill: false, tension: 0.35 },
+            { label: "P10–P90", data: p10Band, borderColor: "transparent", backgroundColor: "rgba(40, 205, 65, 0.14)", pointRadius: 0, fill: "-1", tension: 0.35 },
+            { label: "Solar PV (kW)", data: pvMain, borderColor: th.green, borderWidth: 2, pointRadius: 2.5, pointBackgroundColor: th.green, fill: false, tension: 0.35 },
+            { label: "Demand (kW)", data: loadLine, borderColor: th.blue, borderDash: [4, 4], borderWidth: 1.8, pointRadius: 0, fill: false, tension: 0.35 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          layout: { padding: { top: 18 } },
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: { display: false },
+            tooltip: { backgroundColor: th.tipBg, titleColor: th.tipTitle, bodyColor: th.tipBody, borderColor: th.tipBorder, borderWidth: 1, cornerRadius: 10 }
+          },
+          scales: {
+            x: { ticks: { color: th.tick, font: { size: 10 } }, grid: { display: false } },
+            y: { beginAtZero: true, ticks: { color: th.tick, font: { size: 11 } }, grid: { color: th.grid } }
+          }
+        }
+      });
+    }
+
+    function renderVoltageChart(busNames, vmBase, vmCtrl) {
+      const th = chartTheme();
+      const ctx = document.getElementById("voltageChart").getContext("2d");
+      if (voltageChart) voltageChart.destroy();
+
+      voltageChart = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: busNames,
+          datasets: [
+            { label: "Base", data: vmBase, borderColor: th.baseLine, borderDash: [4, 4], borderWidth: 1.5, pointRadius: 0, tension: 0.25 },
+            { label: "Mitigated", data: vmCtrl, borderColor: th.green, borderWidth: 2, pointRadius: 3, pointBackgroundColor: th.green, tension: 0.25 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: { display: false },
+            tooltip: { backgroundColor: th.tipBg, titleColor: th.tipTitle, bodyColor: th.tipBody, borderColor: th.tipBorder, borderWidth: 1, cornerRadius: 10 }
+          },
+          scales: {
+            x: { ticks: { color: th.tick, font: { size: 10 } }, grid: { display: false } },
+            y: { suggestedMin: 0.95, suggestedMax: 1.05, ticks: { color: th.tick, font: { size: 11 } }, grid: { color: th.grid } }
+          }
+        }
+      });
+    }
+
+    function renderNetImpactChart(graphData) {
+      const th = chartTheme();
+      const history = graphData.history || [];
+      const current = graphData.current || null;
+      const nowcast = graphData.nowcast || [];
+      const nowIdx = current ? history.length : -1;
+
+      const labels = [
+        ...history.map(h => h.label),
+        ...(current ? ["Now"] : []),
+        ...nowcast.map(n => n.lead)
+      ];
+      const netSeries = [
+        ...history.map(h => h.net_grid_kw),
+        ...(current ? [current.net_grid_kw] : []),
+        ...nowcast.map(n => n.net_grid_kw)
+      ];
+      const cloudSeries = [
+        ...history.map(h => h.cloud_pct),
+        ...(current ? [current.cloud_pct] : []),
+        ...nowcast.map(n => n.cloud_pct)
+      ];
+      const pointColors = [
+        ...history.map(h => h.net_grid_kw < 0 ? th.green : th.blue),
+        ...(current ? [current.net_grid_kw < 0 ? th.green : th.blue] : []),
+        ...nowcast.map(n => n.ramp_alert ? "#ff9500" : (n.net_grid_kw < 0 ? th.green : th.blue))
+      ];
+
+      const ctx = document.getElementById("netImpactChart").getContext("2d");
+      if (netImpactChart) netImpactChart.destroy();
+
+      netImpactChart = new Chart(ctx, {
+        type: "line",
+        plugins: [makeNowLinePlugin(nowIdx, current?.time_ist)],
+        data: {
+          labels,
+          datasets: [
+            {
+              label: "Net Grid (kW)",
+              data: netSeries,
+              borderColor: th.blue,
+              backgroundColor: "rgba(0, 113, 227, 0.10)",
+              borderWidth: 2,
+              pointRadius: 3,
+              pointBackgroundColor: pointColors,
+              fill: true,
+              tension: 0.35,
+              yAxisID: "y"
+            },
+            {
+              label: "Cloud (%)",
+              data: cloudSeries,
+              borderColor: "#ff9500",
+              borderDash: [4, 4],
+              borderWidth: 1.8,
+              pointRadius: 2,
+              pointBackgroundColor: "#ff9500",
+              fill: false,
+              tension: 0.35,
+              yAxisID: "y1"
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          layout: { padding: { top: 18 } },
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: { display: false },
+            tooltip: { backgroundColor: th.tipBg, titleColor: th.tipTitle, bodyColor: th.tipBody, borderColor: th.tipBorder, borderWidth: 1, cornerRadius: 10 }
+          },
+          scales: {
+            x: { ticks: { color: th.tick, font: { size: 10 } }, grid: { display: false } },
+            y: { ticks: { color: th.tick, font: { size: 11 } }, grid: { color: th.grid } },
+            y1: { position: "right", min: 0, max: 100, ticks: { color: th.tick, font: { size: 10 }, callback: v => `${v}%` }, grid: { display: false } }
+          }
+        }
+      });
+    }
+
+    function renderCapacityChart(power, grid) {
+      const th = chartTheme();
+      const ctx = document.getElementById("capacityChart").getContext("2d");
+      if (capacityChart) capacityChart.destroy();
+
+      capacityChart = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: ["Solar PV", "Demand", "Net Grid", "BESS", "EV/HVAC"],
+          datasets: [
+            {
+              label: "kW",
+              data: [
+                power.total_produced_kw,
+                power.total_demand_kw,
+                Math.abs(grid.substation_p_kw),
+                Math.abs(grid.bess_dispatch_kw),
+                Math.abs(grid.ev_hvac_shift_kw)
+              ],
+              backgroundColor: [th.green, th.blue, grid.substation_p_kw < 0 ? th.green : "#8e8e93", "#ff9500", "#5e5ce6"],
+              borderRadius: 6
+            }
+          ]
+        },
+        options: {
+          indexAxis: "y",
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: { backgroundColor: th.tipBg, titleColor: th.tipTitle, bodyColor: th.tipBody, borderColor: th.tipBorder, borderWidth: 1, cornerRadius: 10 }
+          },
+          scales: {
+            x: { beginAtZero: true, ticks: { color: th.tick, font: { size: 11 } }, grid: { color: th.grid } },
+            y: { ticks: { color: th.tick, font: { size: 11 } }, grid: { display: false } }
+          }
+        }
+      });
+    }
+
+    window.addEventListener("DOMContentLoaded", initApp);
+  </script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+.venv/
+.venv-win/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+data/
+*.db
+*.sqlite*
+.DS_Store
